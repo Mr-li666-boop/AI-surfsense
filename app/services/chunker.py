@@ -21,17 +21,13 @@ class Passage(NamedTuple):
     end_line: int
 
 
-def chunk(markdown: str, *, tokenizer: Any = None, chunk_size: int = CHUNK_TOKENS) -> list[Passage]:
-    """将 Markdown 文本切分为 passages，供 embedding 模型消费。
-
-    Args:
-        markdown: 原始 Markdown 文本（来自 parse_document）
-        tokenizer: 自定义 tokenizer，None 时使用 chonkie 默认（bpe）
-        chunk_size: 每块最大 token 数（默认 480）
-
-    Returns:
-        Passage 列表，每项含文本和行号范围
-    """
+def chunk(
+    markdown: str,
+    *,
+    tokenizer: Any = None,
+    chunk_size: int = CHUNK_TOKENS,
+) -> list[str]:
+    """将 Markdown 文本切分为字符串列表，供 embedding 模型消费。"""
     if not markdown.strip():
         return []
 
@@ -39,11 +35,16 @@ def chunk(markdown: str, *, tokenizer: Any = None, chunk_size: int = CHUNK_TOKEN
         tokenizer=tokenizer if tokenizer is not None else _default_tokenizer(),
         chunk_size=chunk_size,
         rules=_rules(),
-        min_characters_per_chunk=24,  # 和源码一致
+        min_characters_per_chunk=24,
     )
 
-    passages = (_passage(markdown, piece) for piece in chunker.chunk(markdown))
-    return [passage for passage in passages if passage.text]
+    passages = chunker.chunk(markdown)
+
+    return [
+        passage.text
+        for piece in passages
+        if (passage := _passage(markdown, piece)).text
+    ]
 
 
 @lru_cache(maxsize=1)

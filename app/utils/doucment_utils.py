@@ -1,14 +1,22 @@
 import hashlib
+import logging
 import os
 import uuid
+from datetime import datetime, UTC
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from sqlalchemy import select
+
 from app.models import Document
 from app.models.doument_file import DocumentFile
+from app.tasks import get_celery_session_maker
+from app.tasks.document_tasks import _extract_file_content, document_embedding
 from app.utils.storagebackend import StorageBackend
+from app.utils.utils import generate_content_hash, check_duplicate_document
+
+logger = logging.getLogger(__name__)
+
 
 
 # 根据文件名和工作空间获取唯一hash
@@ -101,12 +109,143 @@ async def store_document_file(
     return record
 
 
+# 当任务无法继续执行时，将文档标记为失败
+async def _mark_document_failed(document_id: int, reason: str):
+    """当任务无法继续执行时，将文档标记为失败"""
+
+    async with get_celery_session_maker()() as session:
+        document = await session.get(Document, document_id)
+        if document:
+            document.status = "failed"
+            document.updated_at = datetime.now(UTC)
+            await session.commit()
+            logger.info(f"将文档 {document_id} 标记为失败：{reason}")
 
 
+# 解析文件、切分文本、生成向量等
+async def process_file_in_background_with_document(
+    document:Document,
+    file_path: str,
+    filename: str,
+    workspace_id: int,
+    user_id: int,
+    session: AsyncSession,
+    use_vision_llm: bool = False,
+    processing_mode: str = "basic",
+
+) -> Document | None:
+    """处理文件：提取内容、检查重复、建立索引。"""
 
 
+    try:
+        # 1. 提取文件内容，返回 Markdown、ETL 类型
+        markdown_content, etl_service, billable_pages = await _extract_file_content(
+            file_path=file_path,
+            filename=filename,
+            workspace_id=workspace_id,
+            session=session,
+            use_vision_llm=use_vision_llm,
+            processing_mode=processing_mode,
+        )
+
+        if not markdown_content:
+            raise RuntimeError(f"文件内容提取失败：{filename}")
+
+        # 2. 生成内容哈希，检查当前工作区是否已有相同文档
+        content_hash = generate_content_hash(markdown_content, workspace_id)
+        existing = await check_duplicate_document(session, content_hash)
+
+        if existing and existing.id != document.id:
+            logger.info(
+                "检测到重复文档：%s，已有 document_id=%s",
+                filename,
+                existing.id,
+            )
+            return None
+
+        # 3. 将文档内容切分、向量化并建立索引
+        await document_embedding(
+            markdown_content=markdown_content,
+            filename=filename,
+            workspace_id=workspace_id,
+            document_id=document.id
+        )
 
 
+        # 4. 返回处理成功的文档，由上层负责更新最终状态
+        return document
+
+    except Exception:
+        # 出错时回滚当前数据库事务，再交给上层统一更新 failed 状态
+        await session.rollback()
+        logger.exception("文件处理失败：%s", filename)
+        raise
 
 
+# 处理文件并更新文档状态
+async def _process_file_with_document(
+    document_id: int,
+    temp_path: str,
+    filename: str,
+    workspace_id: int,
+    user_id: int,
+    use_vision_llm: bool = False,
+    processing_mode: str = "basic",
+):
+    """处理文件并更新文档状态，供前端轮询查询。"""
 
+    logger.info("开始处理文件：%s，document_id=%s", filename, document_id)
+
+    async with get_celery_session_maker()() as session:
+        document = await session.get(Document, document_id)
+
+        if not document:
+            logger.error("文档不存在：%s", document_id)
+            return
+
+        try:
+            # 更新状态，前端轮询时显示正在处理
+            document.status = "processing"
+            await session.commit()
+
+            # 解析文件、切分文本、生成向量等
+            result = await process_file_in_background_with_document(
+                document=document,
+                file_path=temp_path,
+                filename=filename,
+                workspace_id=workspace_id,
+                user_id=user_id,
+                session=session,
+                use_vision_llm=use_vision_llm,
+                processing_mode=processing_mode,
+            )
+
+            if result:
+                logger.info("文档处理成功：%s", document_id)
+            else:
+                # 检测到重复内容，标记失败
+                document.status = "failed"
+                document.updated_at = datetime.now(UTC)
+                await session.commit()
+
+        except Exception as e:
+            # 统一记录失败状态，供前端轮询
+            document.status = "failed"
+            document.updated_at = datetime.now(UTC)
+            await session.commit()
+
+            logger.exception("文件处理失败：%s", filename)
+            raise
+
+        finally:
+            # 无论成功还是失败，都清理临时文件
+            if os.path.exists(temp_path):
+                try:
+                    os.unlink(temp_path)
+                    logger.info("临时文件已清理：%s", temp_path)
+                except OSError:
+                    logger.warning(
+                        "临时文件清理失败：%s",
+                        temp_path,
+                        exc_info=True,
+                    )

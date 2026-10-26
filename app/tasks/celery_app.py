@@ -1,7 +1,9 @@
 
 from celery import Celery
-
 from app.config import config
+
+
+
 
 celery_app = Celery(
     "document_tasks",

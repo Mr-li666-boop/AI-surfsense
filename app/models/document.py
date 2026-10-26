@@ -81,6 +81,11 @@ class Document(BaseModel):
         String(64), nullable=True, default=None
     )
 
+    # 文档内容的 SHA-256 哈希值，用于识别相同内容的文档
+    content_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, default=None, index=True
+    )
+
     # 文档扩展元数据，例如文件名、文件大小、上传时间
     document_metadata: Mapped[dict | None] = mapped_column(
         JSON, nullable=True, default=None

@@ -14,6 +14,7 @@ from app.db import get_async_session
 from app.models.document import Document
 from app.models.workspace import Workspace
 from app.tasks.document_tasks import ingest_document_task
+from app.tasks.task_dispatcher import TaskDispatcher, get_task_dispatcher
 from app.utils.doucment_utils import get_hash_filename_workspace, get_hash_in_sql, store_document_file
 
 router = APIRouter()
@@ -28,7 +29,7 @@ async def upload_document(
     files: list[UploadFile] = File(...),
     use_vision_llm: bool = Form(False),
     session: AsyncSession = Depends(get_async_session),
-    # dispatcher: TaskDispatcher = Depends(get_task_dispatcher),
+    dispatcher: TaskDispatcher = Depends(get_task_dispatcher),
 ):
     try:
         if not files:
@@ -182,6 +183,17 @@ async def upload_document(
         await session.commit()
 
         # 异步进行文档向量化
+        for document, temp_path, filename, content_type in files_to_process:
+            await dispatcher.dispatch_file_processing(
+                document_id=document.id,
+                temp_path=temp_path,
+                filename=filename,
+                workspace_id=workspace_id,
+                # TODO
+                user_id=1,
+                use_vision_llm=use_vision_llm,
+            )
+
 
 
 
