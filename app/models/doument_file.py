@@ -12,7 +12,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models import Document
 from app.models.base import BaseModel
 
 
@@ -101,13 +100,13 @@ class DocumentFile(BaseModel):
 
     # 创建时间
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(3),
+        DateTime(),
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP(3)"),
     )
 
     # ORM 关系
-    document: Mapped[Document] = relationship(
+    document: Mapped["Document"] = relationship(
         "Document",
         back_populates="files",
     )

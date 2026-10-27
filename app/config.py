@@ -71,7 +71,7 @@ class Config(BaseSettings):
     ALIYUN_EMBEDDING_MODEL: str = "text-embedding-v3"
 
     # 文件上传路径
-    UPLOAD_DIR: str = BASE_DIR / "uploads"
+    UPLOAD_DIR: Path = BASE_DIR / Path("uploads")
 
     def current_llm(self) -> dict[str, str]:
         """根据 DEFAULT_PROVIDER 返回当前 LLM 配置字典。"""

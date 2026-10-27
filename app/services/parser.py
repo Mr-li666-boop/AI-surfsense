@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import psutil
+from docling.document_converter import PdfFormatOption
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +115,9 @@ def _get_converter() -> Any:
             InputFormat.IMAGE,
         ],
         format_options={
-            InputFormat.PDF: PdfPipelineOptions(pipeline_options=options),
+            InputFormat.PDF: PdfFormatOption(
+                pipeline_options=options,
+            ),
         },
     )
 

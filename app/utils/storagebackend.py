@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -96,3 +97,9 @@ class StorageBackend:
         """判断文件是否存在。"""
         path = self._get_path(key)
         return await asyncio.to_thread(path.is_file)
+
+
+@lru_cache(maxsize=1)
+def get_storage_backend() -> StorageBackend:
+    """获取本地文件存储后端单例。"""
+    return StorageBackend()

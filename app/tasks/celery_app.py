@@ -9,6 +9,7 @@ celery_app = Celery(
     "document_tasks",
     broker=config.REDIS_URL,
     backend=config.REDIS_URL,
+    include=["app.tasks.celery_task"],
 )
 
 celery_app.conf.update(

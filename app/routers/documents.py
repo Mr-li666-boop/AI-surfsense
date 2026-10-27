@@ -13,17 +13,17 @@ from app.config import config
 from app.db import get_async_session
 from app.models.document import Document
 from app.models.workspace import Workspace
-from app.tasks.document_tasks import ingest_document_task
 from app.tasks.task_dispatcher import TaskDispatcher, get_task_dispatcher
 from app.utils.doucment_utils import get_hash_filename_workspace, get_hash_in_sql, store_document_file
 
-router = APIRouter()
+documents_router = APIRouter(prefix="/documents", tags=["documents"])
+
 logger = logging.getLogger(__name__)
 
 
 MAX_FILE_SIZE_BYTES = config.MAX_FILE_SIZE_MB * 1024 * 1024
 
-@router.post("/", status_code=202)
+@documents_router.post("")
 async def upload_document(
     workspace_id: int = Form(...),
     files: list[UploadFile] = File(...),
@@ -194,11 +194,14 @@ async def upload_document(
                 use_vision_llm=use_vision_llm,
             )
 
-
-
-
-
-
+        return {
+            "message": "已上传待处理的文件",
+            "document_ids": [doc.id for doc in created_documents],
+            "duplicate_document_ids": duplicate_document_ids,
+            "total_files": len(files),
+            "pending_files": len(files_to_process),
+            "skipped_duplicates": skipped_duplicates,
+        }
 
     except HTTPException:
         raise

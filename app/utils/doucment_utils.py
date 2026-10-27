@@ -12,7 +12,7 @@ from app.models import Document
 from app.models.doument_file import DocumentFile
 from app.tasks import get_celery_session_maker
 from app.tasks.document_tasks import _extract_file_content, document_embedding
-from app.utils.storagebackend import StorageBackend
+from app.utils.storagebackend import StorageBackend, get_storage_backend
 from app.utils.utils import generate_content_hash, check_duplicate_document
 
 logger = logging.getLogger(__name__)
@@ -82,7 +82,10 @@ async def store_document_file(
 
     """向存储写入字节，并向会话中添加一条DocumentFile记录"""
 
+    backend = backend or get_storage_backend()
+
     # 生成单个文档文件的存储键
+
     key = build_document_file_key(
         workspace_id=workspace_id,
         document_id=document_id,
@@ -222,6 +225,9 @@ async def _process_file_with_document(
 
             if result:
                 logger.info("文档处理成功：%s", document_id)
+                document.status = "ready"
+                document.updated_at = datetime.now(UTC)
+                await session.commit()
             else:
                 # 检测到重复内容，标记失败
                 document.status = "failed"

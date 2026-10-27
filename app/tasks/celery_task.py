@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+import traceback
 
 from app.tasks import run_async_celery_task
 from app.tasks.celery_app import celery_app
@@ -60,7 +61,6 @@ def process_file_upload_with_document_task(
         )
         return
 
-    _t0 = time.perf_counter()
     try:
         # 将文档标记为正在处理中
         run_async_celery_task(
@@ -75,25 +75,11 @@ def process_file_upload_with_document_task(
             )
         )
         logger.info(
-            f"[process_file_upload_with_document] Task completed successfully for: {filename}"
+            f"[process_file_upload_with_document] 任务已成功完成，文件：{filename}"
         )
     except Exception as e:
         logger.error(
-            f"[process_file_upload_with_document] Task failed for {filename}: {e}\n"
-            f"Traceback:\n{traceback.format_exc()}"
-        )
-        _capture_doc_processing(
-            "failed",
-            user_id=user_id,
-            workspace_id=workspace_id,
-            doc_type="file_upload_2phase",
-            duration_ms=int((time.perf_counter() - _t0) * 1000),
+            f"[process_file_upload_with_document] 文件 {filename} 任务失败：{e}\n"
+            f"堆栈信息：\n {traceback.format_exc()}"
         )
         raise
-    _capture_doc_processing(
-        "success",
-        user_id=user_id,
-        workspace_id=workspace_id,
-        doc_type="file_upload_2phase",
-        duration_ms=int((time.perf_counter() - _t0) * 1000),
-    )

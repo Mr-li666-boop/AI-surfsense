@@ -44,8 +44,10 @@ class Document(BaseModel):
     )
 
     # 原始文件在服务器上的存储路径
-    file_path: Mapped[str] = mapped_column(
-        String(500), nullable=False
+    file_path: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+        default=None,
     )
 
     # 文档处理状态：pending、processing、ready、failed

@@ -32,7 +32,6 @@ def chunk(
         return []
 
     chunker = RecursiveChunker(
-        tokenizer=tokenizer if tokenizer is not None else _default_tokenizer(),
         chunk_size=chunk_size,
         rules=_rules(),
         min_characters_per_chunk=24,
