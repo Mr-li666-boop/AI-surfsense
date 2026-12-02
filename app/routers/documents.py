@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 MAX_FILE_SIZE_BYTES = config.MAX_FILE_SIZE_MB * 1024 * 1024
 
+# 上传文档
 @documents_router.post("")
 async def upload_document(
     workspace_id: int = Form(...),
